@@ -1,3 +1,4 @@
+// Attribution Notice: Nyx modified Cloudburst’s TextReplace outgoing hook. OSL 3.0.
 package cloudburst.plugins.textreplace
 
 import android.graphics.drawable.Drawable
@@ -12,8 +13,6 @@ import android.content.Context
 import android.widget.FrameLayout
 import com.aliucord.utils.ReflectUtils
 import com.aliucord.api.SettingsAPI
-import com.discord.widgets.chat.MessageContent
-import com.discord.widgets.chat.MessageManager
 import com.discord.stores.StoreStream
 import com.discord.api.premium.PremiumTier
 
@@ -23,11 +22,6 @@ import cloudburst.plugins.textreplace.ui.ReplacerSettings
 @AliucordPlugin
 class TextReplace : Plugin() {
     lateinit var pluginIcon: Drawable
-    private val textContentField =
-    MessageContent::class.java.getDeclaredField("textContent").apply {
-        isAccessible = true
-    }
-
     init {
         settingsTab = SettingsTab(ReplacerSettings::class.java)
     }
@@ -61,12 +55,21 @@ class TextReplace : Plugin() {
             }})
         }
 
-        with(com.discord.widgets.chat.input.ChatInputViewModel::class.java) {
-            patcher.patch(getDeclaredMethod("sendMessage", Context::class.java, MessageManager::class.java, MessageContent::class.java, List::class.java, Boolean::class.javaPrimitiveType, Function1::class.java), PreHook { callFrame -> try {
-                //val isNitro = StoreStream.getUsers().me.premiumTier == PremiumTier.TIER_2
-                val messageContent = callFrame.args[2] as MessageContent?
-                if (messageContent == null) return@PreHook
-                var content = textContentField.get(messageContent) as String? ?:""
+        // Replace once at the common outgoing boundary, after input plugins run.
+        with(com.discord.stores.StoreMessages::class.java) {
+            patcher.patch(getDeclaredMethod(
+                "sendMessage", Long::class.javaPrimitiveType, com.discord.models.user.User::class.java,
+                String::class.java, List::class.java, List::class.java, List::class.java,
+                com.discord.api.message.MessageReference::class.java,
+                com.discord.api.message.allowedmentions.MessageAllowedMentions::class.java,
+                com.discord.api.application.Application::class.java, com.discord.api.activity.Activity::class.java,
+                com.discord.api.message.activity.MessageActivity::class.java,
+                Long::class.javaObjectType, Long::class.javaObjectType, Int::class.javaObjectType,
+                com.discord.utilities.captcha.CaptchaHelper.CaptchaPayload::class.java
+            ), PreHook { callFrame -> try {
+                // A resend already contains the transformed text.
+                if (callFrame.args[13] != null) return@PreHook
+                var content = callFrame.args[2] as String? ?: ""
                 if (content == "") return@PreHook
                 for (rule in TextReplace.replacementRules) {
                     if (!rule.matchUnsent) continue
@@ -74,7 +77,7 @@ class TextReplace : Plugin() {
                         content = rule.replace(content)
                     }
                 }
-                textContentField.set(messageContent, content) //textContentField.set(messageContent, content.take(if (isNitro) 4000 else 2000))
+                callFrame.args[2] = content
                 return@PreHook
             } catch (ignored: Throwable) {
                 logger.error(ignored)
