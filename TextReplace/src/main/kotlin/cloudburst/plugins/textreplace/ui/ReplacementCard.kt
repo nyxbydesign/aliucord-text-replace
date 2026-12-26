@@ -70,7 +70,6 @@ class ReplacerCard(ctx: Context) : MaterialCardView(ctx) {
             "Match sent",
             "Whether to match sent messages"
         )
-        linearLayout.addView(matchSent)
 
         matchEmbeds = Utils.createCheckedSetting(
             ctx,
@@ -78,7 +77,6 @@ class ReplacerCard(ctx: Context) : MaterialCardView(ctx) {
             "Match embeds",
             "Whether to match embeds"
         )
-        linearLayout.addView(matchEmbeds)
 
         addView(linearLayout)
     }
